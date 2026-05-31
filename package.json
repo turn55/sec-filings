@@ -1,0 +1,12 @@
+{
+  "name": "sec-filings-lookup",
+  "version": "1.0.0",
+  "description": "SEC EDGAR filings search & PDF viewer",
+  "main": "sec-proxy.js",
+  "scripts": {
+    "start": "node sec-proxy.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

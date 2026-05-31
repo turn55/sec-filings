@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SEC Filings Lookup</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --card-bg: rgba(255,255,255,0.82);
+    --text: #1d1d1f;
+    --text-secondary: #86868b;
+    --accent: #0071e3;
+    --accent-hover: #0077ed;
+    --green: #30b158;
+    --border: rgba(0,0,0,0.08);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.08), 0 2px 6px rgba(0,0,0,0.04);
+    --shadow-lg: 0 20px 60px rgba(0,0,0,0.12), 0 8px 20px rgba(0,0,0,0.06);
+    --radius-sm: 10px; --radius: 14px; --radius-lg: 20px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+    display: flex; align-items: flex-start; justify-content: center;
+    padding: 40px 16px; -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(0,113,227,0.05), transparent),
+                radial-gradient(ellipse 60% 50% at 80% 80%, rgba(120,80,220,0.03), transparent);
+  }
+  .container { position:relative; z-index:1; width:100%; max-width:780px; }
+  .card {
+    background: var(--card-bg); backdrop-filter: blur(40px) saturate(180%);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+    border:1px solid var(--border); padding:40px 36px 36px; margin-bottom:16px;
+  }
+
+  /* Header */
+  .header { text-align:center; margin-bottom:28px; }
+  .header .icon {
+    width:48px; height:48px; background: linear-gradient(135deg, #0071e3, #5ac8fa);
+    border-radius:13px; display:inline-flex; align-items:center; justify-content:center;
+    margin-bottom:14px; box-shadow: 0 4px 12px rgba(0,113,227,0.3);
+  }
+  .header .icon svg { width:24px; height:24px; stroke:#fff; fill:none; stroke-width:2; }
+  .header h1 { font-size:28px; font-weight:680; letter-spacing:-0.36px; }
+  .header p { font-size:15px; color:var(--text-secondary); margin-top:4px; }
+
+  /* Form */
+  .form-row { display:flex; gap:14px; margin-bottom:14px; }
+  .field { flex:1; display:flex; flex-direction:column; gap:6px; }
+  .field label { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.4px; color:var(--text-secondary); padding-left:4px; }
+  .field input { width:100%; height:44px; padding:0 14px; font-size:15px; font-family:inherit; color:var(--text); background:#fff; border:1px solid rgba(0,0,0,.12); border-radius:var(--radius-sm); outline:none; transition:all .18s ease; box-shadow:var(--shadow-sm); }
+  .field input::placeholder { color:#c7c7cc; }
+  .field input:focus { border-color:var(--accent); box-shadow:0 0 0 4px rgba(0,113,227,.12), var(--shadow-sm); }
+
+  .proxy-row { display:flex; align-items:flex-end; gap:8px; }
+  .proxy-row .field:first-child { flex:1; }
+  .proxy-test {
+    display:inline-flex; align-items:center; gap:4px; font-size:12px; height:32px;
+    padding:0 14px; border-radius:20px; font-weight:590; border:1px solid rgba(0,0,0,.12);
+    background:#fff; cursor:pointer; transition:all .15s ease; white-space:nowrap;
+  }
+  .proxy-test:hover { border-color:var(--accent); }
+  .proxy-test.ok { border-color:var(--green); color:var(--green); }
+  .proxy-test.fail { border-color:#ff3b30; color:#ff3b30; }
+
+  /* Buttons */
+  .btn {
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    height:44px; padding:0 22px; font-size:15px; font-weight:590; font-family:inherit;
+    letter-spacing:-.12px; border-radius:24px; border:none; cursor:pointer;
+    transition:all .18s ease; outline:none; white-space:nowrap;
+  }
+  .btn-primary { background:var(--accent); color:#fff; }
+  .btn-primary:hover { background:var(--accent-hover); box-shadow:0 4px 14px rgba(0,113,227,.35); }
+  .btn-primary:active { transform:scale(.975); }
+  .btn-secondary { background:#f2f2f7; color:var(--text); }
+  .btn-secondary:hover { background:#e8e8ed; }
+  .btn-sm { height:30px; padding:0 13px; font-size:12px; border-radius:18px; }
+  .btn:disabled { opacity:.45; pointer-events:none; }
+  .btn-row { display:flex; gap:8px; margin-top:4px; flex-wrap:wrap; }
+
+  .spinner {
+    width:16px; height:16px; border:2px solid rgba(255,255,255,.3);
+    border-top-color:#fff; border-radius:50%; animation:spin .6s linear infinite; display:none;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .btn.loading .spinner { display:block; }
+  .btn.loading .btn-label { display:none; }
+
+  /* Results */
+  .results { display:none; margin-top:20px; }
+  .results.visible { display:block; }
+  .results-header {
+    font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.5px;
+    color:var(--text-secondary); margin-bottom:10px;
+  }
+  .list {
+    list-style:none; display:flex; flex-direction:column; gap:6px;
+    max-height:500px; overflow-y:auto;
+  }
+  .filing-item {
+    display:flex; align-items:center; gap:10px;
+    background:#fff; border:1px solid var(--border); border-radius:var(--radius-sm);
+    padding:14px 16px; box-shadow:var(--shadow-sm); transition:all .15s ease;
+  }
+  .filing-item:hover { border-color:rgba(0,113,227,.2); box-shadow:var(--shadow-md); }
+
+  .filing-info { flex:1; min-width:0; }
+  .filing-type {
+    font-size:13px; font-weight:680; letter-spacing:.3px;
+    color:var(--accent); text-transform:uppercase;
+  }
+  .filing-desc { font-size:14px; color:var(--text); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .filing-date { font-size:12px; color:var(--text-secondary); margin-top:2px; }
+  .filing-actions { display:flex; gap:5px; flex-shrink:0; }
+
+  /* Toast */
+  .toast {
+    position:fixed; bottom:32px; left:50%; transform:translateX(-50%) translateY(100px);
+    background:#1d1d1f; color:#fff; padding:12px 24px; border-radius:24px;
+    font-size:14px; font-weight:500; box-shadow:0 12px 40px rgba(0,0,0,.25);
+    opacity:0; transition:all .35s cubic-bezier(.4,0,.2,1); z-index:100; pointer-events:none;
+  }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast.success { background:var(--green); }
+  .toast.error { background:#ff3b30; }
+
+  .empty { text-align:center; padding:32px 16px; color:var(--text-secondary); }
+
+  @media (max-width:600px) {
+    .card { padding:24px 18px 20px; border-radius:24px 24px 0 0; }
+    .form-row { flex-direction:column; gap:10px; }
+    .header h1 { font-size:22px; }
+    body { padding:16px; padding-bottom:0; align-items:flex-end; }
+    .filing-actions { flex-direction:column; gap:4px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="card">
+
+    <div class="header">
+      <div class="icon">
+        <svg viewBox="0 0 24 24" fill="none">
+          <rect x="3" y="4" width="18" height="16" rx="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="8" y1="2" x2="8" y2="5" stroke-linecap="round"/>
+          <line x1="16" y1="2" x2="16" y2="5" stroke-linecap="round"/>
+          <line x1="3" y1="9" x2="21" y2="9" stroke-linecap="round"/>
+          <polyline points="7 14 10 17 17 10" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h1>SEC Filings</h1>
+      <p>Search, view &amp; download EDGAR filings</p>
+    </div>
+
+    <form id="search-form" autocomplete="off">
+      <div class="form-row">
+        <div class="field">
+          <label for="ticker">Ticker</label>
+          <input id="ticker" type="text" placeholder="MU, SNDK, AAPL..." autocapitalize="characters" required>
+        </div>
+        <div class="field">
+          <label for="email">Email (optional)</label>
+          <input id="email" type="email" placeholder="you@example.com">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="date-from">From</label>
+          <input id="date-from" type="date">
+        </div>
+        <div class="field">
+          <label for="date-to">To</label>
+          <input id="date-to" type="date">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field proxy-row">
+          <div class="field">
+            <label for="proxy-url">Proxy <span style="text-transform:none;font-weight:400;color:var(--text-secondary);font-size:11px">(http://localhost:3000)</span></label>
+            <input id="proxy-url" type="text" placeholder="http://localhost:3000" value="http://localhost:3000">
+          </div>
+          <button type="button" class="proxy-test" id="proxy-test">Test</button>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button type="submit" class="btn btn-primary" id="search-btn">
+          <span class="btn-label">Search</span><span class="spinner"></span>
+        </button>
+      </div>
+    </form>
+
+    <div class="results" id="results">
+      <div class="results-header" id="results-header"></div>
+      <ul class="list" id="results-list"></ul>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const form       = document.getElementById('search-form');
+  const tickerInp  = document.getElementById('ticker');
+  const emailInp   = document.getElementById('email');
+  const dateFrom   = document.getElementById('date-from');
+  const dateTo     = document.getElementById('date-to');
+  const proxyEl    = document.getElementById('proxy-url');
+  const proxyTest  = document.getElementById('proxy-test');
+  const searchBtn  = document.getElementById('search-btn');
+  const resultsDiv = document.getElementById('results');
+  const resultsHdr = document.getElementById('results-header');
+  const resultsList= document.getElementById('results-list');
+  const toastEl    = document.getElementById('toast');
+
+  const today = new Date();
+  dateTo.value = today.toISOString().slice(0,10);
+  dateFrom.value = new Date(today - 90*86400000).toISOString().slice(0,10);
+
+  let currentFilings = [];
+  let selectedTicker = '';
+
+  /* ── URL builders ── */
+  // Auto-detect proxy base: if the page is served from the same origin as the proxy
+  // (deployed mode), use empty string (same-origin); otherwise use the input field.
+  function proxyBase() {
+    const fromField = proxyEl.value.trim().replace(/\/+$/, '');
+    if (fromField) return fromField;
+    // If this page is served from the proxy itself, use same origin
+    if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      // Check if the current origin IS the proxy (deployed mode)
+      return window.location.origin;
+    }
+    return '';
+  }
+
+  function apiUrl(sec) { const b=proxyBase(); return b?`${b}/api?url=${encodeURIComponent(sec)}`:sec; }
+  function viewUrl(sec) { const b=proxyBase(); return b?`${b}/view?url=${encodeURIComponent(sec)}`:sec; }
+  function dlUrl(sec, name) { const b=proxyBase(); return b?`${b}/download?url=${encodeURIComponent(sec)}&name=${encodeURIComponent(name)}`:sec; }
+
+  async function secFetch(url) {
+    const r = await fetch(apiUrl(url), { headers:{ 'User-Agent':'SECFilingsLookup/1.0' } });
+    if (!r.ok) { let m=`HTTP ${r.status}`; try{ const j=await r.json(); if(j.error)m=j.error; }catch(_){} throw new Error(m); }
+    return r.json();
+  }
+
+  /* ── Toast ── */
+  let tt; function toast(m,t) { clearTimeout(tt); toastEl.textContent=m; toastEl.className='toast '+t+' show'; tt=setTimeout(()=>toastEl.classList.remove('show'),3200); }
+
+  /* ── Proxy test ── */
+  proxyTest.addEventListener('click', async () => {
+    proxyTest.textContent='...'; proxyTest.className='proxy-test loading';
+    try {
+      const r = await fetch(apiUrl('https://www.sec.gov/files/company_tickers.json'), { headers:{'User-Agent':'SECFilingsLookup/1.0'} });
+      if (r.ok) { proxyTest.textContent='OK'; proxyTest.className='proxy-test ok'; }
+      else { proxyTest.textContent=`${r.status}`; proxyTest.className='proxy-test fail'; }
+    } catch { proxyTest.textContent='Failed'; proxyTest.className='proxy-test fail'; }
+  });
+
+  /* ── Search ── */
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const t = tickerInp.value.trim(); if (!t) return;
+    searchBtn.classList.add('loading'); searchBtn.disabled=true; resultsDiv.classList.remove('visible');
+
+    try {
+      // CIK
+      const data = await secFetch('https://www.sec.gov/files/company_tickers.json');
+      const tu = t.toUpperCase(); let cik=null, name='';
+      for (const [_,v] of Object.entries(data)) { if (v.ticker===tu) { cik=String(v.cik_str).padStart(10,'0'); name=v.title; break; } }
+      if (!cik) { toast(`"${tu}" not found in SEC database.`,'error'); return; }
+
+      // Filings
+      const sub = await secFetch(`https://data.sec.gov/submissions/CIK${cik}.json`);
+      const rec = sub.filings?.recent; if (!rec) { toast('No filings data.','error'); return; }
+
+      const filings = [];
+      for (let i=0; i<rec.accessionNumber.length; i++) {
+        const form = rec.form?.[i]||'';
+        if (!/^(10-K|10-Q|8-K|20-F|6-K|S-1|S-3|DEF 14A|PRE 14A|SC 13)/i.test(form)) continue;
+        const acc   = rec.accessionNumber[i].replace(/-/g,'');
+        const fd    = rec.filingDate?.[i]||'';
+        const rpt   = rec.reportDate?.[i]||'';
+        const pd    = rec.primaryDocument?.[i]||'';
+        const desc  = rec.primaryDocDescription?.[i]||form;
+        const ci    = parseInt(cik,10);
+
+        // Direct doc URL (no index parsing needed)
+        const docUrl = pd ? `https://www.sec.gov/Archives/edgar/data/${ci}/${acc}/${pd}` : '';
+        // Index page as fallback
+        const idxUrl = `https://www.sec.gov/Archives/edgar/data/${ci}/${acc}/${rec.accessionNumber[i]}-index.htm`;
+
+        filings.push({ form, fileDate:fd, rptDate:rpt, desc, docUrl, idxUrl, acc, cik:ci, primaryDoc:pd });
+      }
+
+      // Date filter
+      let filtered = filings;
+      if (dateFrom.value) filtered = filtered.filter(f => f.fileDate >= dateFrom.value);
+      if (dateTo.value)   filtered = filtered.filter(f => f.fileDate <= dateTo.value);
+
+      currentFilings = filtered;
+      selectedTicker = tu;
+
+      resultsHdr.textContent = `${filtered.length} filing${filtered.length!==1?'s':''} for ${tu} — ${name}`;
+      resultsList.innerHTML = '';
+
+      if (filtered.length===0) {
+        resultsList.innerHTML = '<li class="empty"><p>No filings in this date range.</p></li>';
+        resultsDiv.classList.add('visible'); return;
+      }
+
+      filtered.forEach((f,i) => {
+        const li = document.createElement('li'); li.className='filing-item';
+        const ext = (f.primaryDoc||'').split('.').pop().toLowerCase();
+        const badge = ext==='htm'||ext==='html'?'HTML':ext.toUpperCase()||'FILE';
+        li.innerHTML = `
+          <div class="filing-info">
+            <div class="filing-type">${f.form}</div>
+            <div class="filing-desc">${f.desc}</div>
+            <div class="filing-date">Filed ${f.fileDate}${f.rptDate?' · Period '+f.rptDate:''}</div>
+          </div>
+          <div class="filing-actions">
+            <button class="btn btn-primary btn-sm view-btn" data-i="${i}">👁 View</button>
+            <button class="btn btn-secondary btn-sm dl-btn" data-i="${i}">↓ DL</button>
+            <button class="btn btn-secondary btn-sm em-btn" data-i="${i}">✉</button>
+          </div>
+        `;
+        resultsList.appendChild(li);
+      });
+
+      resultsList.querySelectorAll('.view-btn').forEach(b => {
+        b.addEventListener('click', () => viewFiling(currentFilings[+b.dataset.i]));
+      });
+      resultsList.querySelectorAll('.dl-btn').forEach(b => {
+        b.addEventListener('click', () => downloadFiling(currentFilings[+b.dataset.i]));
+      });
+      resultsList.querySelectorAll('.em-btn').forEach(b => {
+        b.addEventListener('click', () => emailFiling(currentFilings[+b.dataset.i]));
+      });
+
+      resultsDiv.classList.add('visible');
+    } catch(err) { console.error(err); toast(`Error: ${err.message}`,'error'); }
+    finally { searchBtn.classList.remove('loading'); searchBtn.disabled=false; }
+  });
+
+  /* ── Actions ── */
+  function viewFiling(f) {
+    const url = f.docUrl || f.idxUrl;
+    const v = viewUrl(url);
+    window.open(v, '_blank', 'noopener');
+    toast('Opening — print dialog will pop up automatically', 'success');
+  }
+  function downloadFiling(f) {
+    // Same as View: opens rendered page with auto-print dialog → Save as PDF
+    if (!f.docUrl) { window.open(f.idxUrl, '_blank', 'noopener'); toast('No primary doc — opening index page','success'); return; }
+    const v = viewUrl(f.docUrl);
+    window.open(v, '_blank', 'noopener');
+    toast(`Opening ${f.form}… use the print dialog to save as PDF`, 'success');
+  }
+  function emailFiling(f) {
+    const em = emailInp.value.trim(); if (!em) { toast('Enter email first.','error'); emailInp.focus(); return; }
+    const url = f.docUrl || f.idxUrl;
+    const v = viewUrl(url);
+    const subj = encodeURIComponent(`${f.form} — ${selectedTicker} (${f.fileDate})`);
+    const body = encodeURIComponent(
+      `Filing: ${f.form}\nTicker: ${selectedTicker}\nDate: ${f.fileDate}\nDesc: ${f.desc}\n\n` +
+      `Open & print to PDF: ${v}\n` +
+      `SEC index: ${f.idxUrl}`
+    );
+    window.location.href = `mailto:${em}?subject=${subj}&body=${body}`;
+    toast(`Email composed → ${em}`, 'success');
+  }
+
+  tickerInp.focus();
+})();
+</script>
+</body>
+</html>
